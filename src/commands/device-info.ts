@@ -1,12 +1,12 @@
-import DeviceSession from "../device-session.js";
-import { LogLevel } from "../enums.js";
-import BaseCommand from "./base.js";
+import DeviceSession from '../device-session.js'
+import { LogLevel } from '../enums.js'
+import BaseCommand from './base.js'
 
 export type DeviceInfoProps = {
-  width: number;
-  height: number;
-  type: number;
-};
+  width: number
+  height: number
+  type: number
+}
 
 /**
  * Device type mapping (from pypixelcolor)
@@ -20,7 +20,7 @@ export const DEVICE_TYPE_MAP: Record<number, number> = {
   133: 5, // 0x85 -> Type 5 (64x20)
   134: 6, // 0x86 -> Type 6 (128x32)
   135: 7, // 0x87 -> Type 7 (144x16)
-};
+}
 
 /**
  * LED size mapping (width, height) based on device type
@@ -46,71 +46,82 @@ export const LED_SIZE_MAP: Record<number, [number, number]> = {
   17: [320, 32],
   18: [384, 32],
   19: [448, 32],
-};
+}
 
 export default class DeviceInfoCommand extends BaseCommand<DeviceInfoProps> {
   constructor(deviceSession: DeviceSession) {
-    super(deviceSession);
+    super(deviceSession)
   }
 
-  name = "Get Device Info";
+  name = 'Get Device Info'
 
   async execute(): Promise<DeviceInfoProps> {
     return new Promise(resolve => {
-      const now = new Date();
-      const h = now.getHours();
-      const m = now.getMinutes();
-      const s = now.getSeconds();
+      const now = new Date()
+      const h = now.getHours()
+      const m = now.getMinutes()
+      const s = now.getSeconds()
 
-      const buffer = Buffer.from([8, 0, 1, 0x80, h, m, s, 0]);
+      const buffer = Buffer.from([8, 0, 1, 0x80, h, m, s, 0])
+      let resolved = false
 
       const responseHandler = (data: Buffer) => {
-        this.session.log(LogLevel.Trace, "DEVICEINFO", `RX: ${data.toString("hex")}`);
-        if (data.length >= 5) {
-          const typeByte = data[4];
-          const ledType = DEVICE_TYPE_MAP[typeByte] ?? 0;
-          const [width, height] = LED_SIZE_MAP[ledType] ?? [32, 32];
+        if (resolved) return
+        resolved = true
+        clearTimeout(timeoutHandle)
+        this.session.setAckResolver(null)
 
-          const deviceInfo = { height, type: ledType, width };
+        this.session.log(LogLevel.Trace, 'DEVICEINFO', `RX: ${data.toString('hex')}`)
+        if (data.length >= 5) {
+          const typeByte = data[4]
+          const ledType = DEVICE_TYPE_MAP[typeByte] ?? 0
+          const [width, height] = LED_SIZE_MAP[ledType] ?? [32, 32]
+
+          const deviceInfo = { height, type: ledType, width }
           this.session.log(
             LogLevel.Info,
-            "DEVICEINFO",
+            'DEVICEINFO',
             `Detected: ${width}x${height} (Type ${ledType}, Byte ${typeByte})`
-          );
-          resolve(deviceInfo);
+          )
+          resolve(deviceInfo)
         } else {
           this.session.log(
             LogLevel.Warn,
-            "DEVICEINFO",
+            'DEVICEINFO',
             `Received unexpected data length: ${data.length}`
-          );
-          resolve({ height: 32, type: 2, width: 32 });
+          )
+          resolve({ height: 32, type: 2, width: 32 })
         }
-      };
+      }
 
-      this.session.setAckResolver(responseHandler);
+      const timeoutHandle = setTimeout(() => {
+        if (resolved) return
+        resolved = true
+        this.session.setAckResolver(null)
+        this.session.log(
+          LogLevel.Warn,
+          'DEVICEINFO',
+          'Timeout waiting for response. Using default 32x32.'
+        )
+        resolve({ height: 32, type: 2, width: 32 })
+      }, 2000)
+
+      this.session.setAckResolver(responseHandler)
 
       this.session
-        .executeCommand(buffer, "Get Device Info", {
+        .executeCommand(buffer, 'Get Device Info', {
           timeoutMs: 2000,
-          waitForAck: false, // We handle the response manually via setAckResolver
+          waitForAck: false,
           withoutResponse: false,
         })
         .catch(error => {
-          this.session.log(LogLevel.Error, "DEVICEINFO", `Write failed: ${error}`);
-          this.session.setAckResolver(null);
-          resolve({ height: 32, type: 2, width: 32 });
-        });
-
-      setTimeout(() => {
-        this.session.setAckResolver(null);
-        this.session.log(
-          LogLevel.Warn,
-          "DEVICEINFO",
-          "Timeout waiting for response. Using default 32x32."
-        );
-        resolve({ height: 32, type: 2, width: 32 });
-      }, 2000);
-    });
+          if (resolved) return
+          resolved = true
+          clearTimeout(timeoutHandle)
+          this.session.log(LogLevel.Error, 'DEVICEINFO', `Write failed: ${error}`)
+          this.session.setAckResolver(null)
+          resolve({ height: 32, type: 2, width: 32 })
+        })
+    })
   }
 }

@@ -1,81 +1,81 @@
-import BaseCommand from "./commands/base.js";
-import BrightnessCommand from "./commands/brightness.js";
-import ClearCommand from "./commands/clear.js";
-import ClockModeCommand, { ClockModeCommandOptions } from "./commands/clock-mode.js";
-import DeleteScreenCommand from "./commands/delete-screen.js";
-import DeviceInfoCommand, { DeviceInfoProps } from "./commands/device-info.js";
-import FunModeCommand from "./commands/fun-mode.js";
-import Orientation from "./commands/orientation.js";
-import PowerCommand from "./commands/power.js";
-import RhythmModeCommand, { RhythmModeCommandOptions } from "./commands/rhythm-mode.js";
-import TextCommand, { TextCommandOptions } from "./commands/text.js";
-import DeviceSession from "./device-session.js";
-import { LogLevel } from "./enums.js";
+import BaseCommand from './commands/base.js'
+import BrightnessCommand from './commands/brightness.js'
+import ClearCommand from './commands/clear.js'
+import ClockModeCommand, { ClockModeCommandOptions } from './commands/clock-mode.js'
+import DeleteScreenCommand from './commands/delete-screen.js'
+import DeviceInfoCommand, { DeviceInfoProps } from './commands/device-info.js'
+import FunModeCommand from './commands/fun-mode.js'
+import Orientation from './commands/orientation.js'
+import PowerCommand from './commands/power.js'
+import RhythmModeCommand, { RhythmModeCommandOptions } from './commands/rhythm-mode.js'
+import TextCommand, { TextCommandOptions } from './commands/text.js'
+import DeviceSession from './device-session.js'
+import { LogLevel } from './enums.js'
 
 export type ControllerOptions = {
-  logHandler?: (level: LogLevel, context: string, message: string) => void;
-};
+  logHandler?: (level: LogLevel, context: string, message: string) => void
+}
 
 export default class Controller {
-  private _session: DeviceSession;
-  private _options: ControllerOptions;
+  private _session: DeviceSession
+  private _options: ControllerOptions
 
   constructor(targetDeviceName: string, options: ControllerOptions = {}) {
-    this._options = options;
+    this._options = options
     this._session = new DeviceSession(targetDeviceName, {
       logHandler: this._options.logHandler,
-    });
+    })
   }
 
   /**
    * Connect to the LED device
    */
   async connect(): Promise<void> {
-    return this._session.connect();
+    return this._session.connect()
   }
 
   /**
    * Disconnect from the device
    */
   async disconnect(): Promise<void> {
-    return this._session.disconnect();
+    return this._session.disconnect()
   }
 
   /**
    * Get device information (dimensions and type)
    */
   getDeviceInfo(): Promise<DeviceInfoProps> {
-    const cmd = new DeviceInfoCommand(this._session);
-    return this.runCommand(cmd);
+    const cmd = new DeviceInfoCommand(this._session)
+    return this.runCommand(cmd)
   }
 
   /**
    * Clear EEPROM
    */
   async clear(): Promise<void> {
-    const cmd = new ClearCommand(this._session);
-    await this.runCommand(cmd);
+    const cmd = new ClearCommand(this._session)
+    await this.runCommand(cmd)
   }
 
   async deleteScreen(screenIndex: number): Promise<void> {
-    const cmd = new DeleteScreenCommand({ screenIndex }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new DeleteScreenCommand({ screenIndex }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
    * Powers on the device
    */
   async powerOn(): Promise<void> {
-    const cmd = new PowerCommand({ on: true }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new PowerCommand({ on: true }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
    * Powers on the device
    */
   async powerOff(): Promise<void> {
-    const cmd = new PowerCommand({ on: false }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new PowerCommand({ on: false }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -83,8 +83,8 @@ export default class Controller {
    * @param {number} level - Brightness 0-100
    */
   async setBrightness(level: number): Promise<void> {
-    const cmd = new BrightnessCommand({ level }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new BrightnessCommand({ level }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -92,8 +92,8 @@ export default class Controller {
    * @param {number} orientation - 0-3 (0=normal, 1=90°, 2=180°, 3=270°)
    */
   async setOrientation(orientation: number): Promise<void> {
-    const cmd = new Orientation({ angle: orientation * 90 }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new Orientation({ angle: orientation * 90 }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -101,8 +101,8 @@ export default class Controller {
    * @param {boolean} enabled
    */
   async setFunMode(enabled: boolean): Promise<void> {
-    const cmd = new FunModeCommand({ enabled }, this._session);
-    await this.runCommand(cmd);
+    const cmd = new FunModeCommand({ enabled }, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -110,8 +110,8 @@ export default class Controller {
    * @param {ClockModeCommandOptions} options
    */
   async setClockMode(options: ClockModeCommandOptions): Promise<void> {
-    const cmd = new ClockModeCommand(options, this._session);
-    await this.runCommand(cmd);
+    const cmd = new ClockModeCommand(options, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -119,8 +119,8 @@ export default class Controller {
    * @param {RhythmModeCommandOptions} options
    */
   async setRhythmMode(options: RhythmModeCommandOptions): Promise<void> {
-    const cmd = new RhythmModeCommand(options, this._session);
-    await this.runCommand(cmd);
+    const cmd = new RhythmModeCommand(options, this._session)
+    await this.runCommand(cmd)
   }
 
   /**
@@ -128,8 +128,8 @@ export default class Controller {
    * @param {TextCommandOptions} options
    */
   async sendText(options: TextCommandOptions): Promise<void> {
-    const command = new TextCommand(options, this._session);
-    await this.runCommand(command);
+    const command = new TextCommand(options, this._session)
+    await this.runCommand(command)
   }
 
   /**
@@ -138,11 +138,18 @@ export default class Controller {
    */
   async runCommand<T = void>(command: BaseCommand<T>): Promise<T> {
     try {
-      this._session.log(LogLevel.Info, "CMD", `Running Command: ${command.name}`);
-      return await command.execute();
+      command.validate()
     } catch (error) {
-      this._session.log(LogLevel.Error, "CMD", `Command Failed: ${command.name}`);
-      throw error;
+      this._session.log(LogLevel.Error, 'CMD', `Command Validation Failed: ${command.name}`)
+      throw error
+    }
+
+    try {
+      this._session.log(LogLevel.Info, 'CMD', `Running Command: ${command.name}`)
+      return await command.execute()
+    } catch (error) {
+      this._session.log(LogLevel.Error, 'CMD', `Command Failed: ${command.name}`)
+      throw error
     }
   }
 }

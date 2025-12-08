@@ -1,54 +1,54 @@
-import noble, { Characteristic, Peripheral, Service } from "@abandonware/noble";
-import { LogLevel } from "./enums.js";
-import { delay, log } from "./utils.js";
+import noble, { Characteristic, Peripheral, Service } from '@abandonware/noble'
+import { LogLevel } from './enums.js'
+import { delay, log } from './utils.js'
 
 export type ExecuteCommandOptions = {
-  withoutResponse?: boolean;
-  timeoutMs?: number;
-  waitForAck?: boolean;
-  packetDelay?: number;
-};
+  withoutResponse?: boolean
+  timeoutMs?: number
+  waitForAck?: boolean
+  packetDelay?: number
+}
 
 export type DeviceSessionOptions = {
-  logHandler?: (level: LogLevel, context: string, message: string) => void;
-};
+  logHandler?: (level: LogLevel, context: string, message: string) => void
+}
 
 /**
  * Bluetooth Low Energy (BLE) UUIDs for the iPixel LED device
  */
-export const BLE_SERVICE_UUID = "00fa";
-export const BLE_WRITE_UUID = "fa02";
-export const BLE_NOTIFY_UUID = "fa03";
+export const BLE_SERVICE_UUID = '00fa'
+export const BLE_WRITE_UUID = 'fa02'
+export const BLE_NOTIFY_UUID = 'fa03'
 
 export default class DeviceSession {
-  private _targetDeviceName: string;
-  private _options: DeviceSessionOptions;
-  private _isConnecting: boolean;
-  private _peripheral?: Peripheral;
-  private _writeCharacteristic?: Characteristic;
-  private _notifyCharacteristic?: Characteristic;
-  private _ackResolver: ((value: Buffer) => void) | null = null;
-  log: (level: LogLevel, context: string, message: string) => void;
+  private _targetDeviceName: string
+  private _options: DeviceSessionOptions
+  private _isConnecting: boolean
+  private _peripheral?: Peripheral
+  private _writeCharacteristic?: Characteristic
+  private _notifyCharacteristic?: Characteristic
+  private _ackResolver: ((value: Buffer) => void) | null = null
+  log: (level: LogLevel, context: string, message: string) => void
 
   constructor(targetDeviceName: string, options: DeviceSessionOptions = {}) {
-    this._targetDeviceName = targetDeviceName;
-    this._options = options;
-    this._isConnecting = false;
-    this.log = this._options.logHandler || log;
+    this._targetDeviceName = targetDeviceName
+    this._options = options
+    this._isConnecting = false
+    this.log = this._options.logHandler || log
   }
 
   /**
    * Check if connected
    */
   get isConnected(): boolean {
-    return !!this._peripheral && this._peripheral.state === "connected";
+    return !!this._peripheral && this._peripheral.state === 'connected'
   }
 
   /**
    * Set ACK resolver for command responses
    */
   setAckResolver(resolver: ((value: Buffer) => void) | null): void {
-    this._ackResolver = resolver;
+    this._ackResolver = resolver
   }
 
   /**
@@ -56,51 +56,70 @@ export default class DeviceSession {
    */
   async connect(): Promise<void> {
     if (this.isConnected) {
-      return;
+      return
     }
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        noble.stopScanning();
-        reject(new Error(`Device ${this._targetDeviceName} not found within timeout`));
-      }, 30000);
+        cleanup()
+        reject(new Error(`Device ${this._targetDeviceName} not found within timeout`))
+      }, 30000)
 
-      noble.on("stateChange", async (state: string) => {
-        if (state === "poweredOn") {
+      const cleanup = () => {
+        clearTimeout(timeout)
+        noble.stopScanning()
+        noble.removeListener('stateChange', onStateChange)
+        noble.removeListener('discover', onDiscover)
+      }
+
+      const onStateChange = async (state: string) => {
+        if (state === 'poweredOn') {
           this.log(
             LogLevel.Trace,
-            "CONNECTION",
+            'CONNECTION',
             `Starting scan for device: ${this._targetDeviceName}...`
-          );
-          noble.startScanning([], false);
+          )
+          noble.startScanning([], false)
         } else {
-          clearTimeout(timeout);
-          reject(new Error("Bluetooth is not powered on"));
+          cleanup()
+          reject(new Error('Bluetooth is not powered on'))
         }
-      });
+      }
 
-      noble.on("discover", async (peripheral: Peripheral) => {
+      const onDiscover = async (peripheral: Peripheral) => {
         if (peripheral.advertisement.localName === this._targetDeviceName && !this._isConnecting) {
-          this._isConnecting = true;
-          clearTimeout(timeout);
-          noble.stopScanning();
-          this._peripheral = peripheral;
+          this._isConnecting = true
+          cleanup()
+          this._peripheral = peripheral
 
           this.log(
             LogLevel.Trace,
-            "CONNECTION",
+            'CONNECTION',
             `Found device: ${peripheral.advertisement.localName} (${peripheral.id}). Connecting...`
-          );
+          )
 
           try {
-            await this._setupConnection(peripheral);
-            resolve();
+            await this._setupConnection(peripheral)
+            resolve()
           } catch (error) {
-            reject(error);
+            reject(error)
           }
         }
-      });
-    });
+      }
+
+      noble.on('stateChange', onStateChange)
+      noble.on('discover', onDiscover)
+
+      // If noble is already powered on, start scanning immediately
+      if (noble._state === 'poweredOn') {
+        this.log(
+          LogLevel.Trace,
+          'CONNECTION',
+          `Starting scan for device: ${this._targetDeviceName}...`
+        )
+        noble.startScanning([], false)
+      }
+    })
   }
 
   /**
@@ -113,21 +132,21 @@ export default class DeviceSession {
         try {
           await new Promise<void>(resolve => {
             this._notifyCharacteristic!.unsubscribe((error: unknown) => {
-              if (error) this.log(LogLevel.Warn, "CONNECTION", "Unsubscribe failed: " + error);
-              resolve();
-            });
-          });
+              if (error) this.log(LogLevel.Warn, 'CONNECTION', 'Unsubscribe failed: ' + error)
+              resolve()
+            })
+          })
         } catch (e) {
-          this.log(LogLevel.Warn, "CONNECTION", "Error unsubscribing: " + e);
+          this.log(LogLevel.Warn, 'CONNECTION', 'Error unsubscribing: ' + e)
         }
       }
 
       return new Promise(resolve => {
         this._peripheral?.disconnect(() => {
-          this.log(LogLevel.Info, "CONNECTION", "Disconnected.");
-          resolve();
-        });
-      });
+          this.log(LogLevel.Info, 'CONNECTION', 'Disconnected.')
+          resolve()
+        })
+      })
     }
   }
 
@@ -139,7 +158,7 @@ export default class DeviceSession {
    */
   async executeCommand(
     data: Buffer | Buffer[],
-    description: string = "",
+    description: string = '',
     options: ExecuteCommandOptions = {}
   ): Promise<void> {
     const {
@@ -147,102 +166,102 @@ export default class DeviceSession {
       timeoutMs = 5000,
       waitForAck = false,
       withoutResponse = true,
-    } = options;
+    } = options
 
-    await this.connect();
+    await this.connect()
 
     // Handle simple single buffer case
     if (Buffer.isBuffer(data)) {
       return new Promise((resolve, reject) => {
         if (description) {
-          this.log(LogLevel.Info, "CMD", `${description}=Sending command`);
-          this.log(LogLevel.Trace, "CMD", `TX: ${data.toString("hex")}`);
+          this.log(LogLevel.Info, 'CMD', `${description}=Sending command`)
+          this.log(LogLevel.Trace, 'CMD', `TX: ${data.toString('hex')}`)
         }
 
         // Setup ACK promise if needed
-        let ackPromise: Promise<unknown> | undefined;
+        let ackPromise: Promise<unknown> | undefined
         if (waitForAck && this._notifyCharacteristic) {
           ackPromise = new Promise<unknown>(ackResolve => {
-            this.setAckResolver(ackResolve);
-          });
+            this.setAckResolver(ackResolve)
+          })
         }
 
         // Set timeout
-        const effectiveTimeout = withoutResponse && !waitForAck ? 500 : timeoutMs;
+        const effectiveTimeout = withoutResponse && !waitForAck ? 500 : timeoutMs
 
         const timeoutHandle = setTimeout(() => {
-          this._ackResolver = null;
-          this.log(LogLevel.Warn, "CMD", `${description}=Timeout waiting for ACK`);
-          resolve();
-        }, effectiveTimeout);
+          this._ackResolver = null
+          this.log(LogLevel.Warn, 'CMD', `${description}=Timeout waiting for ACK`)
+          resolve()
+        }, effectiveTimeout)
 
         this._writeCharacteristic!.write(data, withoutResponse, async (error: string) => {
           if (error) {
-            clearTimeout(timeoutHandle);
-            this.log(LogLevel.Error, "CMD", `${description}=Failed: ${error}`);
-            reject(error);
-            return;
+            clearTimeout(timeoutHandle)
+            this.log(LogLevel.Error, 'CMD', `${description}=Failed: ${error}`)
+            reject(error)
+            return
           }
 
           if (waitForAck && this._notifyCharacteristic) {
             try {
-              await ackPromise;
-              clearTimeout(timeoutHandle);
-              this.log(LogLevel.Info, "CMD", `${description}=Success`);
-              await delay(50);
-              resolve();
+              await ackPromise
+              clearTimeout(timeoutHandle)
+              this.log(LogLevel.Info, 'CMD', `${description}=Success`)
+              await delay(50)
+              resolve()
             } catch (e) {
-              clearTimeout(timeoutHandle);
-              reject(e);
+              clearTimeout(timeoutHandle)
+              reject(e)
             }
           } else {
-            clearTimeout(timeoutHandle);
-            this.log(LogLevel.Info, "CMD", `${description}=Success`);
-            resolve();
+            clearTimeout(timeoutHandle)
+            this.log(LogLevel.Info, 'CMD', `${description}=Success`)
+            resolve()
           }
-        });
-      });
+        })
+      })
     }
 
     // Handle complex multi-packet case
-    const packets = data;
+    const packets = data
 
     if (description) {
-      this.log(LogLevel.Info, "CMD", `${description}=Sending command (${packets.length} packets)`);
+      this.log(LogLevel.Info, 'CMD', `${description}=Sending command (${packets.length} packets)`)
     }
 
     // Setup ACK promise if needed
-    let ackPromise: Promise<unknown> | undefined;
+    let ackPromise: Promise<unknown> | undefined
     if (waitForAck && this._notifyCharacteristic) {
       ackPromise = new Promise<unknown>(ackResolve => {
-        this.setAckResolver(ackResolve);
-      });
+        this.setAckResolver(ackResolve)
+      })
     }
 
     // Send all packets
     for (let i = 0; i < packets.length; i++) {
-      const packet = packets[i];
+      const packet = packets[i]
 
       this.log(
         LogLevel.Trace,
-        "CMD",
-        `TX Packet ${i + 1}/${packets.length}: ${packet.toString("hex")}`
-      );
+        'CMD',
+        `TX Packet ${i + 1}/${packets.length}: ${packet.toString('hex')}`
+      )
 
       await new Promise<void>((resolve, reject) => {
         this._writeCharacteristic!.write(packet, false, (error: string) => {
           if (error) {
-            this.log(LogLevel.Error, "CMD", `Packet ${i + 1} failed: ${error}`);
-            reject(new Error(error));
+            this.log(LogLevel.Error, 'CMD', `Packet ${i + 1} failed: ${error}`)
+            reject(new Error(error))
           } else {
-            resolve();
+            resolve()
           }
-        });
-      });
+        })
+      })
 
       // Delay between packets
       if (i < packets.length - 1) {
-        await delay(packetDelay);
+        await delay(packetDelay)
       }
     }
 
@@ -251,18 +270,18 @@ export default class DeviceSession {
       try {
         const timeoutPromise = new Promise<void>((_, reject) =>
           setTimeout(() => {
-            this.setAckResolver(null);
-            reject(new Error("ACK timeout"));
+            this.setAckResolver(null)
+            reject(new Error('ACK timeout'))
           }, timeoutMs)
-        );
-        await Promise.race([ackPromise, timeoutPromise]);
-        this.log(LogLevel.Info, "CMD", `${description}=Success`);
+        )
+        await Promise.race([ackPromise, timeoutPromise])
+        this.log(LogLevel.Info, 'CMD', `${description}=Success`)
       } catch (e: any) {
-        this.log(LogLevel.Warn, "CMD", `${description}=ACK failed: ${e.message}`);
-        throw e;
+        this.log(LogLevel.Warn, 'CMD', `${description}=ACK failed: ${e.message}`)
+        throw e
       }
     } else {
-      this.log(LogLevel.Info, "CMD", `${description}=Sent`);
+      this.log(LogLevel.Info, 'CMD', `${description}=Sent`)
     }
   }
 
@@ -270,24 +289,13 @@ export default class DeviceSession {
    * Clear EEPROM
    */
   async clear(): Promise<void> {
-    const buffer = Buffer.from([4, 0, 3, 0x80]);
+    const buffer = Buffer.from([4, 0, 3, 0x80])
 
-    await this.executeCommand(buffer, "Clear EEPROM", {
+    await this.executeCommand(buffer, 'Clear EEPROM', {
       timeoutMs: 5000,
       waitForAck: true,
       withoutResponse: true,
-    });
-  }
-
-  /**
-   * Delete a specific screen by index
-   * @param {number} index - Screen index 0-255
-   */
-  async deleteScreen(index: number): Promise<void> {
-    if (index < 0 || index > 255) throw new Error("Index must be 0-255");
-
-    const buffer = Buffer.from([7, 0, 2, 1, 1, 0, index]);
-    await this.executeCommand(buffer, `Delete Screen ${index}`);
+    })
   }
 
   /**
@@ -296,69 +304,69 @@ export default class DeviceSession {
   private async _setupConnection(peripheral: Peripheral): Promise<void> {
     return new Promise((resolve, reject) => {
       peripheral.connect((error: unknown) => {
-        if (error) return reject(error);
+        if (error) return reject(error)
         this.log(
           LogLevel.Info,
-          "CONNECTION",
+          'CONNECTION',
           `Connected to ${peripheral?.advertisement.localName}.`
-        );
+        )
 
         peripheral.discoverServices([], (error: unknown, services: Service[]) => {
-          if (error) return reject(error);
+          if (error) return reject(error)
 
-          const targetService = services.find(s => s.uuid === BLE_SERVICE_UUID);
+          const targetService = services.find(s => s.uuid === BLE_SERVICE_UUID)
 
           if (!targetService) {
-            return reject(new Error(`Service ${BLE_SERVICE_UUID} not found`));
+            return reject(new Error(`Service ${BLE_SERVICE_UUID} not found`))
           }
 
           targetService.discoverCharacteristics(
             [],
             async (error: string, characteristics: Characteristic[]) => {
-              if (error) return reject(error);
+              if (error) return reject(error)
 
-              this._writeCharacteristic = characteristics.find(c => c.uuid === BLE_WRITE_UUID);
-              this._notifyCharacteristic = characteristics.find(c => c.uuid === BLE_NOTIFY_UUID);
+              this._writeCharacteristic = characteristics.find(c => c.uuid === BLE_WRITE_UUID)
+              this._notifyCharacteristic = characteristics.find(c => c.uuid === BLE_NOTIFY_UUID)
 
               if (!this._writeCharacteristic) {
-                return reject(new Error(`Write Characteristic (${BLE_WRITE_UUID}) not found`));
+                return reject(new Error(`Write Characteristic (${BLE_WRITE_UUID}) not found`))
               }
 
               if (this._notifyCharacteristic) {
-                this.log(LogLevel.Trace, "CONNECTION", "Subscribing to notifications...");
+                this.log(LogLevel.Trace, 'CONNECTION', 'Subscribing to notifications...')
                 await new Promise<void>(resolveNotify => {
                   this._notifyCharacteristic!.subscribe((error: string) => {
                     if (error) {
                       this.log(
                         LogLevel.Error,
-                        "CONNECTION",
+                        'CONNECTION',
                         `Error subscribing to notifications: ${error}`
-                      );
+                      )
                     } else {
                       this.log(
                         LogLevel.Trace,
-                        "CONNECTION",
+                        'CONNECTION',
                         `Subscribed to notifications on ${BLE_NOTIFY_UUID}`
-                      );
+                      )
                     }
-                    resolveNotify();
-                  });
-                });
+                    resolveNotify()
+                  })
+                })
 
-                this._notifyCharacteristic.on("data", (data: Buffer) => {
-                  this._handleNotification(data);
-                });
+                this._notifyCharacteristic.on('data', (data: Buffer) => {
+                  this._handleNotification(data)
+                })
 
-                await delay(500);
+                await delay(500)
               }
 
-              this.log(LogLevel.Info, "CONNECTION", "Ready to send commands.");
-              resolve();
+              this.log(LogLevel.Info, 'CONNECTION', 'Ready to send commands.')
+              resolve()
             }
-          );
-        });
-      });
-    });
+          )
+        })
+      })
+    })
   }
 
   /**
@@ -366,8 +374,8 @@ export default class DeviceSession {
    */
   private _handleNotification(data: Buffer): void {
     if (this._ackResolver) {
-      this._ackResolver(data);
-      this._ackResolver = null;
+      this._ackResolver(data)
+      this._ackResolver = null
     }
   }
 }
