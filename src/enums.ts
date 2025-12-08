@@ -13,3 +13,8 @@ export enum AnimationType {
   Breath = 6,
   Laser = 7,
 }
+
+export enum ResizeMethod {
+  CROP = 'crop',
+  FIT = 'fit',
+}

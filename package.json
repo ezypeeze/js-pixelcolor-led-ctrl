@@ -1,5 +1,5 @@
 {
-  "name": "ipixel-led",
+  "name": "js-pixelcolor-led-ctrl",
   "version": "1.0.0",
   "author": "Pedro Pereira <pedromdspereira.93@gmail.com>",
   "type": "module",
@@ -14,8 +14,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "start": "node dist/index.js",
     "example:send-text": "tsx ./examples/send-text.ts",
+    "example:send-image": "tsx ./examples/send-image.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,js,json,md}\"",

@@ -5,6 +5,7 @@ import ClockModeCommand, { ClockModeCommandOptions } from './commands/clock-mode
 import DeleteScreenCommand from './commands/delete-screen.js'
 import DeviceInfoCommand, { DeviceInfoProps } from './commands/device-info.js'
 import FunModeCommand from './commands/fun-mode.js'
+import ImageCommand, { ImageCommandOptions } from './commands/image.js'
 import Orientation from './commands/orientation.js'
 import PowerCommand from './commands/power.js'
 import RhythmModeCommand, { RhythmModeCommandOptions } from './commands/rhythm-mode.js'
@@ -129,6 +130,15 @@ export default class Controller {
    */
   async sendText(options: TextCommandOptions): Promise<void> {
     const command = new TextCommand(options, this._session)
+    await this.runCommand(command)
+  }
+
+  /**
+   * Send image to display
+   * @param {ImageCommandOptions} options
+   */
+  async sendImage(options: ImageCommandOptions): Promise<void> {
+    const command = new ImageCommand(options, this._session)
     await this.runCommand(command)
   }
 
